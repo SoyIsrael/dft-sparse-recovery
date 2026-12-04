@@ -1,3 +1,5 @@
+Recovers an s-sparse signal of length n from only its first 2s DFT coefficients. The solver builds an annihilating-filter system from the coefficients, finds the support from the filter's roots, then solves for the nonzero values. Experiments test robustness to noise, wrong sparsity assumptions, and extra measurements.
+
 ## How to Start it
 
 1. Clone the repo and navigate to the project folder:
