@@ -2,7 +2,7 @@ import numpy as np
 
 class SparseSignal:
     """
-    Generates and stores an s-sparse signal its DFT coefficients. Has the option to generate a noisy signal with generate_noisy().
+    Generates and stores an s-sparse signal and its DFT coefficients. Has the option to generate a noisy signal with generate_noisy().
     """
     def __init__(self, n, s):
         self.n = n
@@ -39,7 +39,6 @@ class SparseSignal:
         self.support = non_sparse_idxs
 
         random_vals = np.random.normal(0, 1, size=self.s)
-        # random_vals = np.random.randint(1, 10, size=self.s) + 1j * np.random.randint(1, 10, size=self.s)
         self.x[self.support] = random_vals
 
         # Normalizing x so that ||x|| = 1
@@ -56,12 +55,7 @@ class SparseSignal:
         Computes the 2s DFT coefficients of the signal x
         """
         num_coeffs = s if s is not None else self.s
-        self.dft_coefficients = np.zeros(2 * num_coeffs, dtype=complex)
-        for j in range(0, 2 * num_coeffs):
-            sum = 0
-            for k in range(self.n):
-                sum += self.x[k] * np.exp(-2j * np.pi * k * j / self.n)
-            self.dft_coefficients[j] = sum
+        self.dft_coefficients = np.fft.fft(self.x)[:2 * num_coeffs]
 
 class DFTSolver:
     """
@@ -101,15 +95,12 @@ class DFTSolver:
         """
         Solves the equation formed in the method form_system. The equation is as follows: M * (q_hat) = b where we solve for q_hat.
         
-        Expected error: When running sparsity_mismatch_experiment.py, under-sparse signals can cause the np.linalg.solve() to fail due to no unique solution.
+        Uses least squares (np.linalg.lstsq) so the solve still returns a result when M is singular, e.g. when the assumed sparsity is wrong in sparsity_mismatch_experiment.py.
         """
 
         try:
             result, _, _, _ = np.linalg.lstsq(self.M, self.b, rcond=None)
             self.q_hat = result
-
-            # This was the old method used to solve the system. It requires a unique solution to exist.
-            # self.q_hat = np.linalg.solve(self.M, self.b)
         except np.linalg.LinAlgError as e:
             print("\nSolve failed:")
             print(e)
@@ -125,17 +116,11 @@ class DFTSolver:
         q_hat_full = np.zeros(self.n, dtype=complex)
         q_hat_full[0] = 1
         q_hat_full[1:self.s+1] = self.q_hat
-        self.q = np.zeros(self.n, dtype=complex)
-
-        for t in range(self.n):
-            sum = 0
-            for j in range(self.n):
-                sum += q_hat_full[j] * np.exp(2j * np.pi * j * t / self.n)
-            self.q[t] = sum / self.n
+        self.q = np.fft.ifft(q_hat_full)
 
     def find_support(self):
         """
-        Finds the support indices of x by first creating a vector of magitudes of q for t=0,1,...,n-1. Then, it chooses the s smallest magnitudes as the support of x.
+        Finds the support indices of x by first creating a vector of magnitudes of q for t=0,1,...,n-1. Then, it chooses the true_s smallest magnitudes as the support of x.
         """
         self.support = []
 
@@ -190,9 +175,8 @@ class Verifier:
 
     def error(self):
         """
-        Returns the L2 norm difference between the recovered and original signal.
+        Returns the relative L2 error between the recovered and original signal.
         """
-        #print(np.linalg.norm(self.recovered - self.original))
         return np.linalg.norm(self.recovered - self.original) / np.linalg.norm(self.original)
 
 def main():
@@ -219,4 +203,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
